@@ -12,7 +12,7 @@ Welcome to the SceneScriptData documentation. This collection of documents provi
 
 ### Language Documentation
 
-- **[Language Syntax](language-syntax.md)** - Comprehensive guide to the Scene Script Data language syntax, including control flow, variable handling, and the special `requires` keyword.
+- **[Language Syntax](language-syntax)** - Comprehensive guide to the Scene Script Data language syntax, including control flow, variable handling, and the special `requires` keyword.
 
 ## Quick Start
 
