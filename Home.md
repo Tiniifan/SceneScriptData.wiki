@@ -6,9 +6,9 @@ Welcome to the SceneScriptData documentation. This collection of documents provi
 
 ### File Format Documentation
 
-- **[SSD File Format](ssd-file-format.md)** - Complete specification of the binary SSD file format, including header structure, instruction encoding, and file organization.
+- **[SSD File Format](ssd-file-format)** - Complete specification of the binary SSD file format, including header structure, instruction encoding, and file organization.
 
-- **[SST File Format](sst-file-format.md)** - Detailed description of the SST companion file format, string encoding, and relationship with SSD files.
+- **[SST File Format](sst-file-format)** - Detailed description of the SST companion file format, string encoding, and relationship with SSD files.
 
 ### Language Documentation
 
