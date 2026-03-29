@@ -1,182 +1,101 @@
-# SSD File Format
+# SST File Format
 
 ## Overview
 
-SSD (Scene Script Data) files are compiled scripts used in Inazuma Eleven games on Nintendo DS. This document describes the binary format and structure of SSD files based on the `SSDReader` implementation.
+SST (Scene Script Text) files are companion files to SSD files that contain
+the text strings referenced by SSD script instructions in Inazuma Eleven games.
+
+---
 
 ## File Structure
 
 ### Header
 
-Every SSD file begins with a **32-byte (0x20)** header. All values are stored in **Little-Endian**.
-
-| Offset | Size | Field | Description |
-| :--- | :--- | :--- | :--- |
-| 0x00 | 4 | Magic | "SSD\0" (0x53, 0x53, 0x44, 0x00) |
-| 0x04 | 4 | Version | File version (typically 0x00030000) |
-| 0x08 | 4 | FileSize | Total file size in bytes |
-| 0x0C | 2 | InstCount | Number of instructions (int16) |
-| 0x0E | 2 | TextCount | Number of text entries (int16) |
-| 0x10 | 4 | InstSize | Total size of the instruction block |
-| 0x14 | 4 | TextSize | Total size of the text block |
-| 0x18 | 4 | Pad0 | Padding / Reserved |
-| 0x1C | 4 | Pad1 | Padding / Reserved |
-
-### Instruction Block
-
-The instruction block starts at offset **0x20**. Unlike many formats, instructions in SSD files are **variable-length**.
-
-Each instruction follows this internal structure:
-
-| Offset | Size | Field | Description |
-| :--- | :--- | :--- | :--- |
-| 0x00 | 2 | ID | Instruction ID (int16) |
-| 0x02 | 2 | Size | Total size of this instruction in bytes (int16) |
-| 0x04 | 2 | Type | Instruction type/category (uint16) |
-| 0x06 | 1 | ArgsCount | Number of arguments (uint8) |
-| 0x07 | 1 | Unknown | Unknown/Padding byte (uint8) |
-| 0x08 | Var | ArgTypesRaw | Packed argument types (see below) |
-| Var | Var | Arguments | Array of 32-bit argument values |
-
-#### Argument Types Packing (ArgTypesRaw)
-The argument types are stored as packed nibbles. The size of this field is calculated as:
-`Size = 4 * Math.ceil(ArgsCount / 8)` bytes.
-
-#### Arguments Data
-Immediately following the `ArgTypesRaw` field, the arguments are stored as a sequence of **32-bit values** (uint32). The number of values is equal to `ArgsCount`.
-
-## Instruction Encoding
-
-### Argument Nodes (ArgType)
-
-Chaque argument est associé à un type permettant d'interpréter sa valeur 32-bit. Ces types sont extraits du champ `ArgTypesRaw` :
-
-| Valeur (Hex) | Nom | Description |
-| :--- | :--- | :--- |
-| 0x0 | **None** | Aucun type associé. |
-| 0x1 | **Int** | Valeur entière immédiate. |
-| 0x2 | **HalfFloat** | Valeur à virgule flottante (Half-precision). |
-| 0x3 | **String** | Référence à une chaîne de caractères par ID (résolue via le fichier SST ou le Text Block). |
-| 0x4 | **Instruction** | Référence à l'index d'une autre instruction (utilisé pour les sauts/jumps). |
-| 0x5 | **Variable** | Référence à une variable (Global/Local). |
-| 0x6 | **Variable2** | Forme alternative de référence à une variable. |
-| 99 | **Unknown** | Valeur sentinelle pour les arguments non reconnus. |
-
-## Text Encoding
-
-Strings in SSD files are primarily managed through external **.sst (Scene String Table)** files. The relationship between the two files is as follows:
-
-- **Encoding**: Strings are encoded in **Shift-JIS**, supporting standard Japanese characters, Latin characters, accented characters, and punctuation.
-- **External Reference**: SSD instructions do not usually store raw text. Instead, they contain reference IDs (typically via **ArgType 0x3**) that point to specific entries within the corresponding `.sst` file.
-- **Synchronization**: There is a direct mapping between the SSD logic and the SST string table to ensure the correct text is displayed during script execution.
-
-## Function Structure
-
-Functions in SSD files follow this pattern:
-
-1. **Function Declaration** (opcode 0x3001)
-   - Ordinal number
-   - Function ID
-   - Parameter list (optional)
-
-2. **Guard Condition** (optional, opcode 0x6012)
-   - Condition reference
-   - Must immediately follow function declaration
-
-3. **Function Body**
-   - Block opening (opcode 0x6001)
-   - Instructions
-   - Block closing (opcode 0x6002)
-
-## Control Flow
-
-### Blocks
-
-Blocks are defined by paired instructions:
-
-- **Open Block** (0x6001): Marks block start
-- **Close Block** (0x6002): Marks block end
-
-### Conditional Statements
-
-If statements use the following structure:
-
+Every SST file begins with a 4-byte header:
 ```
-if (condition) {
-    // then block
-} else {
-    // else block
-}
+Offset  Size  Type    Field        Description
+0x00    4     int32   TotalLength  Total byte length of the file, including this field
 ```
 
-Corresponding instructions:
-- If condition (0x6008)
-- Then block (0x6001/0x6002)
-- Else instruction (0x600C)
-- Else block (0x6001/0x6002)
+### String Entries
 
-### Loops
-
-While loops follow this pattern:
-
+Following the header, string entries are read sequentially until `position >= TotalLength`.
+Each entry has an 8-byte header followed by a variable-length text payload:
 ```
-while (condition) {
-    // loop body
-}
+Offset  Size  Type    Field          Description
+0x00    2     int16   instructionId  Matches the id of the referencing SSD RawInstruction
+0x02    2     int16   unk1           Unknown
+0x04    2     int16   length         Total byte size of this entry (header + text payload)
+0x06    2     int16   unk2           Unknown
+0x08    *     bytes   text           Raw encoded text; (length − 8) bytes, null-padded
 ```
 
-Corresponding instructions:
-- While condition (0x6009)
-- Loop block (0x6001/0x6002)
+> Trailing null bytes (`0x00`) are stripped before decoding.  
+> Effective text size = `max(0, length − 8)`, minus any trailing nulls.
 
-## Variables
+---
 
-### Variable Declaration
+## String Encoding
 
-Local variables are declared with:
+Strings use **Scene Script Encoding (SSE)** — a custom single/double-byte encoding
+specific to Level 5 script files.
 
-- **Create Variable** (0x7001)
-  - Variable ID
-  - Initial value (optional)
+### Single-Byte Characters
 
-### Variable IDs
+The following byte ranges map directly to Unicode characters via a static lookup table:
 
-Variable IDs follow a specific pattern:
-- Function parameters: 0x20001, 0x20002, etc.
-- Local variables: 0x20003, 0x20004, etc.
+| Byte range | Characters |
+|------------|------------|
+| `0x30–0x39` | Digits `0–9` |
+| `0x41–0x5A` | Uppercase `A–Z` |
+| `0x61–0x7A` | Lowercase `a–z` |
+| `0xA1–0xE0` | Extended Latin block (`ÙÚÛÜ…ÿÀÁÃÄ…`) |
 
-## Special Instructions
+Individual single-byte mappings:
 
-### Function Calls
+| Byte   | Character |
+|--------|-----------|
+| `0x20` | Space     |
+| `0x21` | `!`       |
+| `0x27` | `'`       |
+| `0x0A` | `\r\n` (line break) |
+| `0x2E` | `.`       |
+| `0x2C` | `,`       |
+| `0x3F` | `?`       |
+| `0x5C` | `\`       |
+| `0x25` | `%`       |
+| `0x3A` | `:`       |
+| `0x5F` | `_`       |
 
-Function calls use opcodes in the 0x1000-0xFFFF range:
-- System functions (print)
-- User functions (custom function)
-- Game-specific functions (rotateCharacter, ...)
+### Double-Byte Characters (Shift-JIS)
 
-### Operators
+Bytes in the Shift-JIS lead-byte ranges trigger a two-byte decode via `iconv-lite`:
 
-Comparison and arithmetic operations:
-- Equality (0x7003): `==`
-- Assignment (0x7002): `=`
-- Other operations as defined in the registry
+- `0x81–0x9F`
+- `0xE0–0xFC`
 
-## Tools and Utilities
+The lead byte and its trail byte are decoded together as a Shift-JIS sequence.
+A truncated sequence at the end of the buffer produces `?`.
 
-The SSDKit provides tools for:
+### Unknown Bytes
 
-- **Parsing**: Read and analyze SSD files
-- **Decompilation**: Convert to human-readable format
-- **Compilation**: Convert back to binary format
-- **Validation**: Check file integrity
-- **Visualization**: Generate AST representations
+Any byte not matched by the table or a Shift-JIS lead range is replaced with `?`.
 
-## Version Compatibility
+---
 
-Different game versions may use:
-- Different instruction sets
-- Modified opcode mappings
-- Additional instruction types
-- Changed argument formats
+## Relationship with SSD Files
 
-Always verify compatibility with the target game version when working with SSD files.
+SST entries are looked up at runtime using the `instructionId` field, which matches
+the `id` of the corresponding `RawInstruction` in the paired SSD file.
+
+- **File pairing**: same base filename (e.g., `battle.ssd` ↔ `battle.sst`)
+- **Lookup**: O(1) via a `Map<instructionId, SSTEntry>` built at parse time
+- **Fallback**: if no SST entry exists for a given id, the SSD falls back to its
+  internal text block
+
+---
+
+## Byte Order
+
+SST files are **little-endian**. All multi-byte integer fields (`int16`, `int32`)
+are read in little-endian order.
