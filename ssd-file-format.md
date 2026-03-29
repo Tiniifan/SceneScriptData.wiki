@@ -49,18 +49,63 @@ Immediately following the `ArgTypesRaw` field, the arguments are stored as a seq
 
 ### Argument Nodes (ArgType)
 
-Chaque argument est associé à un type permettant d'interpréter sa valeur 32-bit. Ces types sont extraits du champ `ArgTypesRaw` :
+Each argument is associated with a type used to interpret its 32-bit value. These types are extracted from the `ArgTypesRaw` field:
 
-| Valeur (Hex) | Nom | Description |
+| Value (Hex) | Name | Description |
 | :--- | :--- | :--- |
-| 0x0 | **None** | Aucun type associé. |
-| 0x1 | **Int** | Valeur entière immédiate. |
-| 0x2 | **HalfFloat** | Valeur à virgule flottante (Half-precision). |
-| 0x3 | **String** | Référence à une chaîne de caractères par ID (résolue via le fichier SST ou le Text Block). |
-| 0x4 | **Instruction** | Référence à l'index d'une autre instruction (utilisé pour les sauts/jumps). |
-| 0x5 | **Variable** | Référence à une variable (Global/Local). |
-| 0x6 | **Variable2** | Forme alternative de référence à une variable. |
-| 99 | **Unknown** | Valeur sentinelle pour les arguments non reconnus. |
+| 0x0 | **None** | No associated type. |
+| 0x1 | **Int** | Immediate integer value. |
+| 0x2 | **HalfFloat** | Floating point value (Half-precision). |
+| 0x3 | **String** | Reference to a string by ID (resolved via SST file or Text Block). |
+| 0x4 | **Instruction** | Reference to the index of another instruction (used for jumps). |
+| 0x5 | **Variable** | Reference to a variable (Global/Local). |
+| 0x6 | **Variable2** | Alternative form of variable reference. |
+| 99 | **Unknown** | Sentinel value for unrecognized arguments. |
+
+## Instruction Execution & Example
+
+The execution of instructions in an SSD file is **sequential**. The script engine reads and processes each instruction one after another, following the order of their index (ID), unless a control flow instruction (such as `If`, `Else`, ...) redirects the execution flow to a different instruction index.
+
+Below is a concrete example of a binary dump and its corresponding high-level code:
+
+### Instruction Dump
+```text
+   # ID      TYPE    NAME                     ARGS  ARG_TYPES                   VALUES
+────────────────────────────────────────────────────────────────────────────────────────────────────
+   0 0x0001  0x3001  FunctionDeclaration      2    Int, Int                     0x1 0x2000
+   1 0x0002  0x6001  OpenBlock                2    Int, Int                     0x0 0x10
+   2 0x0003  0x7001  CreateVariable           2    Variable2, Instruction       0x20003 0x4
+   3 0x0004  0x7009  UNKNOWN                  2    Int, Instruction             0x17E1480 0x5
+   4 0x0005  0x40D9  UNKNOWN                  1    Instruction                  0x6
+   5 0x0006  0x4027  UNKNOWN                  0
+   6 0x0007  0x3070  Print                    2    String, Variable             0x0 0x20003
+   7 0x0008  0x6008  If                       1    Instruction                  0x9
+   8 0x0009  0x7002  UNKNOWN                  1    Instruction                  0xA
+   9 0x000A  0x40B7  UNKNOWN                  1    Variable                     0x20003
+  10 0x000B  0x6001  OpenBlock                2    Int, Int                     0x1 0xE
+  11 0x000C  0x7001  CreateVariable           2    Variable2, Int               0x20003 0x17E1480
+  12 0x000D  0x3070  Print                    2    String, Variable             0x1 0x20003
+  13 0x000E  0x6002  CloseBlock               2    Int, Int                     0x1 0xB
+  14 0x000F  0x3003  UNKNOWN                  3    Int, Variable, Int           0x1 0x20003 0x2000
+  15 0x0010  0x6002  CloseBlock               2    Int, Int                     0x0 0x2
+```
+
+### Corresponding Source Code
+```c
+function func_0x2000()
+{
+  local var_0x20003 = func_0x7009(25040000, func_0x40D9(func_0x4027()));
+  print("■MapSetting : %8d", var_0x20003);
+
+  if (func_0x7002(func_0x40B7(var_0x20003)))
+  {
+    local var_0x20003 = 25040000;
+    print("■■MapSetting : %8d", var_0x20003);
+  }
+
+  func_0x3003(1, 131075, 8192);
+} 
+```
 
 ## Text Encoding
 
